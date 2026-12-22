@@ -71,7 +71,7 @@ class Disciple_Tools_AI_API {
         }
 
         $ai_providers = DT_AI_Network_API::get_ai_providers();
-        $llm_endpoint = $connection_settings['llm_endpoint'] . $ai_providers[ $connection_settings['llm_provider'] ]['paths']['chat'][ $connection_settings['llm_provider_chat_path'] ] ?? '/chat/completions';
+        $llm_endpoint = $connection_settings['llm_endpoint'] . ( $ai_providers[ $connection_settings['llm_provider'] ]['paths']['chat'][ $connection_settings['llm_provider_chat_path'] ] ?? '/chat/completions' );
 
         $post_data = self::ai_provider_chat_request( $connection_settings, $ai_providers, [
             'system' => $system_prompt,
@@ -264,7 +264,7 @@ Output format:
         }
 
         $ai_providers = DT_AI_Network_API::get_ai_providers();
-        $llm_endpoint = $connection_settings['llm_endpoint'] . $ai_providers[ $connection_settings['llm_provider'] ]['paths']['chat'][ $connection_settings['llm_provider_chat_path'] ] ?? '/chat/completions';
+        $llm_endpoint = $connection_settings['llm_endpoint'] . ( $ai_providers[ $connection_settings['llm_provider'] ]['paths']['chat'][ $connection_settings['llm_provider_chat_path'] ] ?? '/chat/completions' );
 
         $post_data = self::ai_provider_chat_request( $connection_settings, $ai_providers, [
             'system' => $system_prompt,
@@ -530,6 +530,11 @@ Output format:
                         // If the field value matches the auto-selected prompt, update the field value to the auto-selected id.
                         if ( isset( $field['field_value'] ) && $field['field_value'] === $selected['prompt'] ) {
                             $field['field_value'] = $selected['id'];
+                        } elseif ( isset( $field['field_value'] ) && is_array( $field['field_value'] ) ) {
+                            $selected_index = array_search( $selected['prompt'], $field['field_value'], true );
+                            if ( $selected_index !== false ) {
+                                $field['field_value'][$selected_index] = $selected['id'];
+                            }
                         }
                     }
                 }
@@ -708,7 +713,7 @@ Output format:
 
         $ai_providers = DT_AI_Network_API::get_ai_providers();
         $dt_ai_field_specs = apply_filters( 'dt_ai_field_specs', [], $post_type, $args );
-        $llm_endpoint = $llm_endpoint_root . $ai_providers[ $connection_settings['llm_provider'] ]['paths']['chat'][ $connection_settings['llm_provider_chat_path'] ] ?? '/chat/completions';
+        $llm_endpoint = $llm_endpoint_root . ( $ai_providers[ $connection_settings['llm_provider'] ]['paths']['chat'][ $connection_settings['llm_provider_chat_path'] ] ?? '/chat/completions' );
 
         /**
          * Convert filtered specifications into the desired content shape.
@@ -784,7 +789,7 @@ Output format:
                         $attempts = 2;
                         $response = [
                             'status' => 'error',
-                            'message' => sprintf( _x( 'Unable to process prompt: %s', 'Unable to process prompt', 'disciple-tools-ai' ), $inferred_response['error'] )
+                            'message' => sprintf( _x( 'Unable to process prompt: %s', 'Unable to process prompt', 'disciple-tools-ai' ), is_array( $inferred_response['error'] ) ? ( $inferred_response['error']['message'] ?? wp_json_encode( $inferred_response['error'] ) ) : $inferred_response['error'] )
                         ];
                     }
                 } else {
@@ -954,20 +959,26 @@ Output format:
                 $field_type = $field_settings[ $field_key ]['type'];
 
                 if ( in_array( $field_type, [ 'location', 'location_meta' ] ) ) {
-                    $connections['locations'][] = [
-                        'key' => $field_key,
-                        'type' => $field_type,
-                        'value' => $field_value
-                    ];
+                    foreach ( (array) $field_value as $value ) {
+                        $connections['locations'][] = [
+                            'key' => $field_key,
+                            'type' => $field_type,
+                            'value' => $value
+                        ];
+                    }
                 }
 
                 // In addition to correct field types, ensure certain field values are also ignored.
-                if ( in_array( $field_type, [ 'user_select', 'connection' ] ) && !in_array( strtolower( trim( $field_value ) ), [ 'me' ] ) ) {
-                    $connections['connections'][] = [
-                        'key' => $field_key,
-                        'type' => $field_type,
-                        'value' => $field_value
-                    ];
+                if ( in_array( $field_type, [ 'user_select', 'connection' ] ) ) {
+                    foreach ( (array) $field_value as $value ) {
+                        if ( !in_array( strtolower( trim( $value ) ), [ 'me' ] ) ) {
+                            $connections['connections'][] = [
+                                'key' => $field_key,
+                                'type' => $field_type,
+                                'value' => $value
+                            ];
+                        }
+                    }
                 }
             }
         }
@@ -1951,7 +1962,7 @@ Output format:
                             ];
                         } else {
                             // For year-based intents, adjust start date to January 1st of that year
-                            $start_date = $parsed_dates[0];
+                            $start_date = $parsed_dates[0] ?? '';
                             if ( in_array( $intent_value, [ 'DATES_THIS_YEAR' ] ) && !empty( $parsed_dates[0] ) ) {
                                 $start_year = gmdate( 'Y', strtotime( $parsed_dates[0] ) );
                                 $start_date = $start_year . '-01-01';
@@ -1972,7 +1983,7 @@ Output format:
 
                     if ( in_array( $intent_value, [ 'DATES_AFTER', 'DATES_PREVIOUS_YEARS', 'DATES_PREVIOUS_MONTHS', 'DATES_PREVIOUS_DAYS' ] ) ) {
                         // For year-based intents, adjust start date to January 1st of that year
-                        $start_date = $parsed_dates[0];
+                        $start_date = $parsed_dates[0] ?? '';
                         if ( in_array( $intent_value, [ 'DATES_PREVIOUS_YEARS' ] ) && !empty( $parsed_dates[0] ) ) {
                             $start_year = gmdate( 'Y', strtotime( $parsed_dates[0] ) );
                             $start_date = $start_year . '-01-01';
@@ -1995,7 +2006,7 @@ Output format:
                     if ( in_array( $intent_value, [ 'DATES_BEFORE' ] ) ) {
                         $reshaped_values = [
                             'start' => gmdate( 'Y-m-d', 0 ),
-                            'end' => $parsed_dates[0]
+                            'end' => $parsed_dates[0] ?? ''
                         ];
                     }
 
@@ -2050,7 +2061,7 @@ Output format:
             }
         }
 
-        return !empty( $extracted_option ) ? $extracted_option[0] : [];
+        return !empty( $extracted_option ) ? array_values( $extracted_option )[0] : [];
     }
 
     public static function list_modules( $defaults = [
@@ -2453,7 +2464,7 @@ Output format:
         $llm_endpoint_root = $connection_settings['transcript_llm_endpoint'];
 
         $ai_providers = DT_AI_Network_API::get_ai_providers();
-        $llm_endpoint = $llm_endpoint_root . $ai_providers[ $connection_settings['transcript_llm_provider'] ]['paths']['transcript'][ $connection_settings['transcript_llm_provider_transcript_path'] ] ?? '/audio/transcriptions';
+        $llm_endpoint = $llm_endpoint_root . ( $ai_providers[ $connection_settings['transcript_llm_provider'] ]['paths']['transcript'][ $connection_settings['transcript_llm_provider_transcript_path'] ] ?? '/audio/transcriptions' );
 
         /**
          * Proceed with transcription execution.
@@ -2504,8 +2515,6 @@ Output format:
             $http_code = curl_getinfo( $ch, CURLINFO_HTTP_CODE );
             $curl_error = curl_error( $ch );
 
-            curl_close( $ch );
-
             if ( $curl_error ) {
                 $response = [
                     'status' => 'error',
@@ -2554,7 +2563,7 @@ Output format:
                 } elseif ( isset( $decoded_response['error'] ) ) {
                     $response = [
                         'status' => 'error',
-                        'message' => sprintf( _x( 'Unable to generate transcription: %s', 'Unable to generate transcription', 'disciple-tools-ai' ), $decoded_response['error'] )
+                        'message' => sprintf( _x( 'Unable to generate transcription: %s', 'Unable to generate transcription', 'disciple-tools-ai' ), is_array( $decoded_response['error'] ) ? ( $decoded_response['error']['message'] ?? wp_json_encode( $decoded_response['error'] ) ) : $decoded_response['error'] )
                     ];
                 }
             }

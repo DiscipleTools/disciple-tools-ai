@@ -285,7 +285,6 @@ class DT_AI_Chat extends DT_Magic_Url_Base{
         $response = curl_exec( $curl );
         $err = curl_error( $curl );
         $httpcode = curl_getinfo( $curl, CURLINFO_HTTP_CODE );
-        curl_close( $curl );
 
         if ( $err ){
             return new WP_Error( 'curl_error', 'cURL Error: ' . $err, [ 'status' => 500 ] );
